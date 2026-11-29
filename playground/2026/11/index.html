@@ -1,0 +1,1133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TinyLogic Weight Map</title>
+<meta name="description" content="Watch a 3,662-weight neural network learn to evaluate Boolean expressions, one dot per weight, from random start to 100% right. From Ry on AI, Ryan's Playground.">
+<meta name="theme-color" content="#090b0f">
+<meta name="color-scheme" content="dark">
+<meta name="version" content="v0.4">
+<meta property="og:type" content="website">
+<meta property="og:title" content="TinyLogic Weight Map">
+<meta property="og:description" content="Watch a 3,662-weight neural network learn to evaluate Boolean expressions, one dot per weight.">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23000'/%3E%3Ccircle cx='4.5' cy='4.5' r='2' fill='%235ae8ff'/%3E%3Ccircle cx='11.5' cy='4.5' r='2' fill='%234e4e52'/%3E%3Ccircle cx='4.5' cy='11.5' r='2' fill='%23ffde40'/%3E%3Ccircle cx='11.5' cy='11.5' r='2' fill='%235ae8ff'/%3E%3C/svg%3E">
+
+<script>
+/* =====================================================================
+   ANALYTICS SETTINGS: fill these in before publishing.
+   POSTHOG_KEY:  the project API key from PostHog (starts with "phc_").
+                 While it still says REPLACE, nothing is sent anywhere.
+   POSTHOG_HOST: 'https://us.i.posthog.com' for US cloud,
+                 'https://eu.i.posthog.com' for EU cloud.
+   Add ?debug to the page address to see every event in the console.
+   ===================================================================== */
+window.WEIGHTMAP_CONFIG = {
+  POSTHOG_KEY: 'phc_mWCW3M2eam45gM5aSzQdnVa2QrCaxmJR4GuZvZGjZHFo',
+  POSTHOG_HOST: 'https://us.i.posthog.com',
+  PAGE_VERSION: 'v0.4'
+};
+</script>
+
+<style>
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 400 600; font-display: swap; src: url(fonts/inter-latin.woff2) format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 400 500; font-display: swap; src: url(fonts/jetbrains-mono-latin.woff2) format('woff2'); }
+@font-face { font-family: 'Space Grotesk'; font-style: normal; font-weight: 500 600; font-display: swap; src: url(fonts/space-grotesk-latin.woff2) format('woff2'); }
+
+/* Layout: one column sized so the 16:9 black stage fits the window; scrubber and transport above it,
+   an accuracy bar riding on the stage's top edge, legend below. Single dark look to match the video stage. */
+:root {
+  color-scheme: dark;
+  --bg: #090b0f;
+  --panel: #11151b;
+  --panel-2: #181d25;
+  --line: #262d38;
+  --line-strong: #3a4352;
+  --fg: #e7eaf0;
+  --muted: #8d96a5;
+  --faint: #5d6675;
+  --stage: #000000;
+  --accent: #5ae8ff;        /* focus + active control, same cyan as the brightest "moved up" dot */
+  --accent-ink: #04161b;
+  --good: #7fe3a4;          /* accuracy bar */
+  --good-dim: #1b3a29;
+  --err: #ff8f7a;
+  --up-dim: rgb(18, 78, 92);
+  --up-bright: rgb(90, 232, 255);
+  --down-dim: rgb(104, 84, 18);
+  --down-bright: rgb(255, 222, 64);
+  --still: rgb(78, 78, 82);
+  --ring: #ffffff;
+  --shadow: rgba(0, 0, 0, 0.6);
+  --overlay: rgba(0, 0, 0, 0.72);
+  --spark-fill: rgba(231, 234, 240, 0.13);
+  --spark-line: rgba(231, 234, 240, 0.7);
+  --font-display: "Space Grotesk", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--bg); }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.45;
+  padding-top: max(18px, env(safe-area-inset-top, 0px));
+  padding-bottom: max(22px, env(safe-area-inset-bottom, 0px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+[hidden] { display: none !important; }
+.wrap {
+  width: 100%;
+  max-width: min(1400px, max(600px, calc((100vh - 372px) * 16 / 9)));
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+header { display: flex; flex-direction: column; gap: 4px; }
+h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: clamp(20px, 2.4vw, 26px);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.lede { margin: 0; color: var(--muted); max-width: 78ch; }
+
+button, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---- top bar: layout toggle + time scrubber ---- */
+.topbar { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: flex-start; }
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  overflow: hidden;
+  flex: none;
+  margin-top: 6px;
+}
+.seg button {
+  background: transparent;
+  border: 0;
+  padding: 9px 13px;
+  cursor: pointer;
+  color: var(--muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.seg button + button { border-left: 1px solid var(--line-strong); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.seg button:focus-visible { outline-offset: -3px; }
+.timeline { flex: 1 1 340px; min-width: 0; }
+.scrub {
+  position: relative;
+  height: 54px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  cursor: ew-resize;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.scrub svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.scrub .area { fill: var(--spark-fill); }
+.scrub .curve { fill: none; stroke: var(--spark-line); stroke-width: 1.25; vector-effect: non-scaling-stroke; }
+.scrub-cap {
+  position: absolute; right: 8px; top: 5px;
+  font-size: 11px; color: var(--muted); pointer-events: none;
+}
+.playhead {
+  position: absolute; top: -4px; bottom: -4px; left: 100%;
+  width: 0; pointer-events: none;
+}
+.playhead::before {
+  content: ""; position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; background: var(--fg);
+}
+.playhead::after {
+  content: ""; position: absolute; left: -7px; top: -5px; width: 14px; height: 10px;
+  background: var(--fg); border-radius: 3px;
+}
+.ticks { position: relative; height: 24px; }
+.tick {
+  position: absolute; top: 0; transform: translateX(-50%);
+  font-family: var(--font-mono); font-size: 11px; color: var(--muted);
+  padding-top: 7px; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.tick::before { content: ""; position: absolute; left: 50%; top: 0; width: 1px; height: 5px; background: var(--line-strong); }
+.tick.first { transform: none; }
+.tick.first::before { left: 0; }
+.tick.last { transform: translateX(-100%); }
+.tick.last::before { left: auto; right: 0; }
+@media (max-width: 640px) { .tick.minor { display: none; } }
+
+/* ---- transport ---- */
+.transport { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+.btns { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.btn {
+  min-width: 42px; height: 40px; padding: 0 9px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+  font-family: var(--font-mono); font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.btn:hover { border-color: var(--line-strong); }
+.btn:active { background: var(--panel); }
+.btn.play {
+  min-width: 104px; padding: 0 16px;
+  background: var(--accent); color: var(--accent-ink); border-color: var(--accent);
+  font-family: var(--font-display); font-weight: 600; font-size: 15px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+}
+.btn.play svg { width: 13px; height: 13px; fill: currentColor; flex: none; }
+.rate { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.rate select {
+  height: 40px; padding: 0 8px;
+  background: var(--panel-2); color: var(--fg);
+  border: 1px solid var(--line); border-radius: 8px;
+  font-family: var(--font-mono); font-size: 13px; cursor: pointer;
+}
+.spacer { flex: 1 1 0; }
+.wrap.loading .topbar, .wrap.loading .transport { opacity: 0.45; pointer-events: none; }
+
+/* ---- status strip + stage ---- */
+.viewer { display: flex; flex-direction: column; }
+.status {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px;
+  background: var(--panel);
+  border: 1px solid var(--line); border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  padding: 10px 14px;
+}
+.acc { flex: 1 1 320px; min-width: 0; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.acc-label { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.acc-bar {
+  flex: 1 1 140px; min-width: 100px; height: 14px;
+  background: var(--good-dim); border-radius: 7px; overflow: hidden;
+}
+.acc-fill { height: 100%; width: 0%; background: var(--good); border-radius: 7px 0 0 7px; }
+.acc-pct {
+  font-family: var(--font-mono); font-weight: 500; font-size: 22px; line-height: 1;
+  color: var(--good); font-variant-numeric: tabular-nums; min-width: 5.2ch; text-align: right;
+}
+.acc-n, .upd { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.acc-n b, .upd b { color: var(--fg); font-family: var(--font-mono); font-weight: 500; }
+.upd { font-size: 15px; }
+.upd b { font-size: 17px; }
+
+.stage {
+  position: relative;
+  width: 100%; max-width: 100%;
+  aspect-ratio: 16 / 9;
+  background: var(--stage);
+  border: 1px solid var(--line);
+  border-radius: 0 0 6px 6px;
+}
+.stage canvas#map { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border-radius: 0 0 5px 5px; cursor: crosshair; touch-action: manipulation; }
+.overlay {
+  position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px;
+  align-items: center; justify-content: center; text-align: center; padding: 16px;
+  background: var(--overlay);
+}
+.overlay p { margin: 0; max-width: 46ch; }
+.load-bar { width: min(280px, 70%); height: 6px; background: var(--panel-2); border-radius: 3px; overflow: hidden; }
+.load-fill { height: 100%; width: 0%; background: var(--fg); }
+.load-pct { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--muted); }
+.overlay.error p.title { color: var(--err); font-weight: 600; }
+
+.tip {
+  position: absolute; z-index: 5; left: 0; top: 0;
+  width: min(290px, calc(100vw - 32px));
+  background: var(--panel-2); border: 1px solid var(--line-strong); border-radius: 8px;
+  padding: 10px 12px; box-shadow: 0 8px 28px var(--shadow);
+  pointer-events: none; font-size: 12.5px;
+}
+.tip.pinned { pointer-events: auto; border-color: var(--fg); }
+.tip-head { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+.tip-conn { font-weight: 600; overflow-wrap: anywhere; }
+.tip-close {
+  flex: none; width: 24px; height: 24px; margin: -4px -6px 0 0;
+  background: transparent; border: 0; border-radius: 6px; color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1;
+}
+.tip dl { margin: 8px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; }
+.tip dt { color: var(--muted); }
+.tip dd { margin: 0; font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
+.tip-note { margin: 8px 0 0; color: var(--muted); }
+.tip canvas { display: block; width: 100%; height: 40px; margin-top: 8px; }
+.tip-cap { margin: 3px 0 0; color: var(--faint); font-size: 11px; }
+.tip-pin { margin: 6px 0 0; color: var(--faint); font-size: 11px; }
+
+.help {
+  position: absolute; z-index: 6; right: 10px; top: 10px;
+  width: min(340px, calc(100% - 20px));
+  background: var(--panel-2); border: 1px solid var(--line-strong); border-radius: 8px;
+  padding: 12px 14px; box-shadow: 0 8px 28px var(--shadow);
+}
+.help h2 { margin: 0 0 8px; font-family: var(--font-display); font-size: 15px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+.help table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+.help td { padding: 3px 0; vertical-align: top; }
+.help td:first-child { white-space: nowrap; padding-right: 14px; color: var(--fg); }
+.help td:last-child { color: var(--muted); }
+kbd {
+  font-family: var(--font-mono); font-size: 11px;
+  border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 4px;
+  padding: 0 5px; background: var(--panel); color: var(--fg); white-space: nowrap;
+}
+
+/* ---- legend + hints ---- */
+.legend { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: 12.5px; }
+.legend li { display: inline-flex; align-items: center; gap: 7px; }
+.sw { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 50%; }
+.sw.ramp { width: 44px; border-radius: 6px; }
+.sw.up { background: linear-gradient(90deg, var(--up-dim), var(--up-bright)); }
+.sw.down { background: linear-gradient(90deg, var(--down-dim), var(--down-bright)); }
+.sw.still { background: var(--still); }
+.sw.ringed { background: var(--up-bright); box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 2.5px var(--ring); margin-inline: 3px; }
+.sw.both { width: 44px; border-radius: 6px; background: linear-gradient(90deg, var(--up-dim), var(--up-bright) 48%, var(--bg) 48%, var(--bg) 52%, var(--down-dim) 52%, var(--down-bright)); }
+.hints { margin: 0; color: var(--faint); font-size: 12px; line-height: 2; }
+@media (hover: none) { .hints { display: none; } }
+footer { color: var(--faint); font-size: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+
+<div class="wrap loading" id="wrap">
+  <header>
+    <h1>TinyLogic Weight Map</h1>
+    <p class="lede">A 3,662-weight neural network learning to evaluate Boolean expressions one step at a time: 42 inputs, 64 hidden neurons, 14 possible moves. It starts from random values and trains for 5,500 updates. Each dot is one weight, colored by how far it has moved from where it started.</p>
+  </header>
+
+  <div class="topbar">
+    <div class="seg" role="group" aria-label="Layout">
+      <button type="button" id="layout-rect" aria-pressed="true">One rectangle</button>
+      <button type="button" id="layout-layers" aria-pressed="false">Layers</button>
+    </div>
+    <div class="timeline">
+      <div class="scrub" id="time" role="slider" tabindex="0" aria-label="Training time" aria-valuemin="0" aria-valuemax="1100" aria-valuenow="1100" aria-valuetext="Update 5,500 of 5,500">
+        <svg id="spark" viewBox="0 0 1100 100" preserveAspectRatio="none" aria-hidden="true"><path class="area" id="spark-area" d=""/><path class="curve" id="spark-line" d=""/></svg>
+        <div class="scrub-cap">Practice steps wrong (970 at top, 0 at bottom)</div>
+        <div class="playhead" id="playhead"></div>
+      </div>
+      <div class="ticks" id="ticks" aria-hidden="true"></div>
+    </div>
+  </div>
+
+  <div class="transport">
+    <div class="btns">
+      <button type="button" class="btn" id="back-100" aria-label="Back 100 updates">&minus;100</button>
+      <button type="button" class="btn" id="back-10" aria-label="Back 10 updates">&minus;10</button>
+      <button type="button" class="btn" id="back-1" aria-label="Back 1 update">&minus;1</button>
+      <button type="button" class="btn play" id="play"><svg viewBox="0 0 12 12" aria-hidden="true"><path id="play-icon" d="M2 1l9 5-9 5z"/></svg><span id="play-label">Play</span></button>
+      <button type="button" class="btn" id="fwd-1" aria-label="Forward 1 update">+1</button>
+      <button type="button" class="btn" id="fwd-10" aria-label="Forward 10 updates">+10</button>
+      <button type="button" class="btn" id="fwd-100" aria-label="Forward 100 updates">+100</button>
+    </div>
+    <label class="rate" for="rate">Speed
+      <select id="rate">
+        <option value="0">0.1&times;</option>
+        <option value="1">0.25&times;</option>
+        <option value="2">0.5&times;</option>
+        <option value="3">1&times;</option>
+        <option value="4">2&times;</option>
+        <option value="5">4&times;</option>
+        <option value="6">8&times;</option>
+      </select>
+    </label>
+    <span class="spacer"></span>
+    <button type="button" class="btn" id="help-btn" aria-label="Keyboard shortcuts" aria-expanded="false">?</button>
+  </div>
+
+  <div class="viewer">
+    <div class="status">
+      <div class="acc">
+        <span class="acc-label" id="acc-label">Practice steps right</span>
+        <div class="acc-bar" id="acc-bar" role="progressbar" aria-labelledby="acc-label" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="acc-fill" id="acc-fill"></div></div>
+        <span class="acc-pct" id="acc-pct">&ndash;</span>
+        <span class="acc-n"><b id="acc-n">&ndash;</b> of 970 right</span>
+      </div>
+      <div class="upd">Update <b id="upd-n">&ndash;</b> of 5,500</div>
+    </div>
+    <div class="stage" id="stage">
+      <canvas id="map" aria-label="Weight map: one dot per weight"></canvas>
+      <div class="tip" id="tip" hidden>
+        <div class="tip-head"><div class="tip-conn" id="tip-conn"></div><button type="button" class="tip-close" id="tip-close" aria-label="Unpin" hidden>&times;</button></div>
+        <dl>
+          <dt>Now</dt><dd id="tip-now"></dd>
+          <dt>Start</dt><dd id="tip-start"></dd>
+          <dt>Moved</dt><dd id="tip-move"></dd>
+        </dl>
+        <p class="tip-note" id="tip-note" hidden>This input never appears in training, so this weight never changes.</p>
+        <canvas id="tip-spark" width="10" height="10"></canvas>
+        <p class="tip-cap">This weight's value across the whole run</p>
+        <p class="tip-pin" id="tip-pin">Click to pin</p>
+      </div>
+      <div class="help" id="help" role="dialog" aria-label="Keyboard shortcuts" hidden>
+        <h2>Keyboard shortcuts <button type="button" class="tip-close" id="help-close" aria-label="Close">&times;</button></h2>
+        <table>
+          <tr><td><kbd>Space</kbd></td><td>Play or pause</td></tr>
+          <tr><td><kbd>&larr;</kbd> <kbd>&rarr;</kbd></td><td>Back or forward 100 updates</td></tr>
+          <tr><td><kbd>Shift</kbd> + <kbd>&larr;</kbd> <kbd>&rarr;</kbd></td><td>10 updates</td></tr>
+          <tr><td><kbd>Option</kbd> + <kbd>Shift</kbd> + <kbd>&larr;</kbd> <kbd>&rarr;</kbd></td><td>1 update</td></tr>
+          <tr><td><kbd>&uarr;</kbd> <kbd>&darr;</kbd></td><td>Faster or slower</td></tr>
+          <tr><td><kbd>Enter</kbd></td><td>Switch layout</td></tr>
+          <tr><td><kbd>Esc</kbd></td><td>Unpin a dot, close this panel</td></tr>
+          <tr><td><kbd>?</kbd></td><td>Show or hide this panel</td></tr>
+        </table>
+        <p class="tip-cap">Steps count training updates. A snapshot is saved every 5th update, so a 1-update step moves to the next saved snapshot (5 updates). Playback runs at one steady pace for the whole run: 250 updates per second at 1&times;, so the full 5,500 updates take 22 seconds.</p>
+      </div>
+      <div class="overlay" id="loading">
+        <p id="load-text">Loading 1,101 snapshots of 3,662 weights&hellip;</p>
+        <div class="load-bar"><div class="load-fill" id="load-fill"></div></div>
+        <div class="load-pct" id="load-pct">0%</div>
+      </div>
+      <div class="overlay error" id="error" hidden>
+        <p class="title">The training data did not load.</p>
+        <p id="error-text"></p>
+        <button type="button" class="btn" id="retry">Try again</button>
+      </div>
+    </div>
+  </div>
+
+  <ul class="legend" aria-label="Legend">
+    <li><span class="sw ramp up"></span>Cyan: moved up</li>
+    <li><span class="sw ramp down"></span>Yellow: moved down</li>
+    <li><span class="sw still"></span>Gray: moved less than 0.02</li>
+    <li><span class="sw both"></span>Brighter: moved farther</li>
+    <li><span class="sw ringed"></span>White ring: changing right now</li>
+  </ul>
+  <p class="hints"><kbd>Space</kbd> play &nbsp; <kbd>&larr;</kbd><kbd>&rarr;</kbd> 100 updates &nbsp; <kbd>Shift</kbd> 10 &nbsp; <kbd>Option</kbd>+<kbd>Shift</kbd> 1 &nbsp; <kbd>&uarr;</kbd><kbd>&darr;</kbd> speed &nbsp; <kbd>Enter</kbd> layout &nbsp; <kbd>?</kbd> all shortcuts &nbsp; Hover a dot to see which connection it is.</p>
+  <footer>From Ry on AI &middot; Ryan's Playground</footer>
+  <div class="sr" id="live" aria-live="polite"></div>
+</div>
+
+<script>
+/* ---------- Analytics (PostHog, cookieless) ----------
+   Loads PostHog only when a real project key is set above. Persistence is 'memory', so PostHog stores
+   nothing on the visitor's device (no cookies, no localStorage) and each page load counts as a new
+   anonymous visitor. Events are queued until PostHog has loaded, then sent in order. */
+(function () {
+  'use strict';
+  var cfg = window.WEIGHTMAP_CONFIG || {};
+  var KEY = String(cfg.POSTHOG_KEY || ''), HOST = String(cfg.POSTHOG_HOST || '').replace(/\/+$/, '');
+  var enabled = /^phc_/.test(KEY) && KEY.indexOf('REPLACE') < 0 && /^https:\/\//.test(HOST);
+  var debug = /[?&]debug(?:[=&]|$)/.test(location.search);
+  var SUPER = { page: 'tinylogic-weight-map', page_version: cfg.PAGE_VERSION || 'v0' };
+  var queue = [], ph = null, MAX_QUEUE = 300;
+
+  function send(name, props, opts) {
+    try { ph.capture(name, props, opts); } catch (e) { if (debug) console.warn('[weightmap analytics] capture failed', e); }
+  }
+  function capture(name, props, opts) {
+    props = props || {};
+    if (debug) console.info('[weightmap analytics]', name, props);
+    if (!enabled) return;
+    if (ph) send(name, props, opts);
+    else if (queue.length < MAX_QUEUE) queue.push([name, props, opts]);
+  }
+  function start() {
+    var p = window.posthog;
+    if (!p || typeof p.init !== 'function') return;
+    var inst = p.init(KEY, {
+      api_host: HOST,
+      persistence: 'memory',            // nothing stored on the visitor's device, so no cookie banner
+      person_profiles: 'identified_only',
+      // Autocapture, heatmaps and web vitals follow the PostHog project's own settings (all on).
+      capture_pageview: false,          // sent by hand after the super properties are set
+      capture_pageleave: true,          // gives time on page
+      disable_session_recording: true,
+      disable_surveys: true
+    }) || window.posthog;
+    if (!inst || typeof inst.capture !== 'function') return;
+    ph = inst;
+    try { ph.register(SUPER); } catch (e) {}
+    send('$pageview', {});
+    var q = queue; queue = [];
+    for (var i = 0; i < q.length; i++) send(q[i][0], q[i][1], q[i][2]);
+  }
+  if (enabled) {
+    var s = document.createElement('script');
+    s.async = true; s.crossOrigin = 'anonymous';
+    s.src = HOST.replace('.i.posthog.com', '-assets.i.posthog.com') + '/static/array.js';
+    s.onload = start;
+    s.onerror = function () { queue = []; if (debug) console.warn('[weightmap analytics] PostHog did not load (blocked or offline)'); };
+    document.head.appendChild(s);
+  } else if (debug) {
+    console.info('[weightmap analytics] no PostHog key set, so events are only logged here');
+  }
+  window.weightmapAnalytics = { capture: capture, enabled: enabled };
+})();
+</script>
+
+<script>
+(function () {
+  'use strict';
+
+  var track = (window.weightmapAnalytics && window.weightmapAnalytics.capture) || function () {};
+
+  /*LAYOUT-BEGIN*/
+  var REF_W = 1920, REF_H = 1080, N = 3662;
+  var A = { cols: 81, pitch: 19.13, ox: 185.2, oy: 130 };
+  var B = { pitch: 18.33, dot: 13.2, ox: 147.8, oy: 130, fan1: 42, hidden: 64, fan2: 64, moves: 14,
+            biasGap: 0.6, pairGap: 1.4, layerGap: 2 };
+  function computeLayouts() {
+    var ax = new Float32Array(N), ay = new Float32Array(N), bx = new Float32Array(N), by = new Float32Array(N);
+    var i, p = A.pitch;
+    for (i = 0; i < N; i++) {
+      ax[i] = A.ox + ((i % A.cols) + 0.5) * p;
+      ay[i] = A.oy + (Math.floor(i / A.cols) + 0.5) * p;
+    }
+    p = B.pitch;
+    var unit = B.fan1 + B.biasGap + 1;            // 43.6 pitches per neuron
+    var w1 = B.hidden * B.fan1;                   // 2688
+    var b1 = w1 + B.hidden;                       // 2752
+    var w2 = b1 + B.moves * B.fan2;               // 3648
+    var rows1 = B.hidden / 2;                     // 32
+    for (i = 0; i < N; i++) {
+      var col, row;
+      if (i < w1) {
+        var n = Math.floor(i / B.fan1), j = i % B.fan1;
+        col = (n & 1) * (unit + B.pairGap) + j; row = n >> 1;
+      } else if (i < b1) {
+        var nb = i - w1;
+        col = (nb & 1) * (unit + B.pairGap) + B.fan1 + B.biasGap; row = nb >> 1;
+      } else if (i < w2) {
+        var k = i - b1;
+        col = k % B.fan2; row = rows1 + B.layerGap + Math.floor(k / B.fan2);
+      } else {
+        col = B.fan2 + B.biasGap; row = rows1 + B.layerGap + (i - w2);
+      }
+      bx[i] = B.ox + (col + 0.5) * p;
+      by[i] = B.oy + (row + 0.5) * p;
+    }
+    return { ax: ax, ay: ay, bx: bx, by: by, dotA: 0.72 * A.pitch, dotB: B.dot,
+             outLabelX: B.ox + (B.fan2 + B.biasGap + 1) * p, outTop: B.oy + (rows1 + B.layerGap) * p };
+  }
+  /*LAYOUT-END*/
+
+  var FRAMES = 1101, LAST = 1100, LESSONS = 970;
+  var UPS = 250;            // training updates per second at 1x, the same for the whole run
+  var DATA_URL = 'data/weightmap-weights-every5-f16.bin.gz', MANIFEST_URL = 'data/weightmap-manifest-every5.json';
+  var RATES = [0.1, 0.25, 0.5, 1, 2, 4, 8];
+  var RATE_LABELS = ['0.1×', '0.25×', '0.5×', '1×', '2×', '4×', '8×'];
+  var MORPH_S = 2.5, STAGGER = 0.35, HALO_TAU = 0.5, CUTOFF = 0.02, SCALE = 0.7;
+  var GRAY = [78, 78, 82], UP = [[18, 78, 92], [90, 232, 255]], DOWN = [[104, 84, 18], [255, 222, 64]];
+  var TICKS = [[0, 0], [500, 1], [1000, 0], [1500, 1], [2000, 0], [2500, 1], [3000, 0], [3500, 1], [4000, 0], [4500, 1], [5000, 1], [5500, 0]];
+
+  function $(id) { return document.getElementById(id); }
+  var wrap = $('wrap'), stage = $('stage'), canvas = $('map'), ctx = canvas.getContext('2d');
+  var tip = $('tip'), help = $('help'), scrub = $('time');
+  var nf = new Intl.NumberFormat('en-US');
+  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  var L = computeLayouts();
+  var curX = new Float32Array(N), curY = new Float32Array(N);
+
+  // Color lookup: 0 = gray, 1..256 = cyan ramp, 257..512 = yellow ramp.
+  var LUT_N = 513, lutR = new Uint8Array(LUT_N), lutG = new Uint8Array(LUT_N), lutB = new Uint8Array(LUT_N), lutCss = new Array(LUT_N);
+  (function () {
+    function set(i, r, g, b) { lutR[i] = r; lutG[i] = g; lutB[i] = b; lutCss[i] = 'rgb(' + r + ',' + g + ',' + b + ')'; }
+    set(0, GRAY[0], GRAY[1], GRAY[2]);
+    for (var k = 0; k < 256; k++) {
+      var t = k / 255;
+      set(1 + k, Math.round(UP[0][0] + (UP[1][0] - UP[0][0]) * t), Math.round(UP[0][1] + (UP[1][1] - UP[0][1]) * t), Math.round(UP[0][2] + (UP[1][2] - UP[0][2]) * t));
+      set(257 + k, Math.round(DOWN[0][0] + (DOWN[1][0] - DOWN[0][0]) * t), Math.round(DOWN[0][1] + (DOWN[1][1] - DOWN[0][1]) * t), Math.round(DOWN[0][2] + (DOWN[1][2] - DOWN[0][2]) * t));
+    }
+  })();
+  var INV_LOG = 1 / Math.log(SCALE / CUTOFF);
+
+  var M = null, W = null, base = null, never = new Uint8Array(N);
+  var ci = new Uint16Array(N), act = new Float32Array(N), maxAct = 0;
+  var ready = false, frame = -1, pos = 5500, playing = false, rateIdx = 3;
+  var layoutTarget = 0, morph = 0;
+  var hover = -1, pinned = -1;
+  var toastText = '', toastUntil = 0;
+  var cssW = 0, cssH = 0, dpr = 1;
+  var running = false, lastT = 0;
+  var dragging = false;
+
+  try {
+    var sr = parseInt(localStorage.getItem('weightmap.rate'), 10);
+    if (sr >= 0 && sr < RATES.length) rateIdx = sr;
+    if (localStorage.getItem('weightmap.layout') === 'layers') { layoutTarget = 1; morph = 1; }
+  } catch (e) {}
+  function save(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+  // ---------- engagement tally (sent once as a summary when the visitor leaves) ----------
+  var T0 = Date.now();
+  var stats = { plays: 0, pauses: 0, scrubs: 0, steps: 0, layout_toggles: 0, speed_changes: 0, help_opens: 0, pins: 0,
+                played_seconds: 0, updates_played: 0, max_update_played: 0, reached_end: false };
+  var MILESTONES = [25, 50, 75, 100], milestoneHit = {};
+  var playFrom = 0;
+  function upd() { return M ? M.updates[Math.max(0, frame)] : 0; }
+  function layoutName(t) { return t ? 'layers' : 'rectangle'; }
+  function noteProgress(u) {
+    if (u > stats.max_update_played) stats.max_update_played = u;
+    var end = M.updates[LAST];
+    for (var k = 0; k < MILESTONES.length; k++) {
+      var pc = MILESTONES[k];
+      if (!milestoneHit[pc] && u >= end * pc / 100) {
+        milestoneHit[pc] = true;
+        track('weightmap_progress', { percent: pc, update: Math.round(u), speed: RATES[rateIdx] });
+      }
+    }
+  }
+  // Steps come in bursts (a held key, several clicks), so a run of steps in a row is one event.
+  var stepRun = null, STEP_IDLE_MS = 1200;
+  function flushSteps() {
+    if (!stepRun) return;
+    clearTimeout(stepRun.timer);
+    track('weightmap_step', { steps: stepRun.count, net_updates: upd() - stepRun.from, from_update: stepRun.from, to_update: upd(),
+                              size: stepRun.size, input: stepRun.input });
+    stepRun = null;
+  }
+  // Call before the step moves the playhead, so a run that ends here reports where it ended.
+  function endOtherStepRun(d, input) {
+    if (stepRun && (stepRun.input !== input || stepRun.size !== Math.abs(d))) flushSteps();
+  }
+  function noteStep(d, from, input) {
+    stats.steps++;
+    var size = Math.abs(d);
+    if (!stepRun) stepRun = { count: 0, from: from, size: size, input: input, timer: 0 };
+    stepRun.count++;
+    clearTimeout(stepRun.timer);
+    stepRun.timer = setTimeout(flushSteps, STEP_IDLE_MS);
+  }
+  var summarySent = false;
+  function sendSummary() {
+    if (summarySent) return;
+    summarySent = true;
+    flushSteps();
+    var s = {};
+    for (var k in stats) s[k] = stats[k];
+    s.played_seconds = Math.round(stats.played_seconds * 10) / 10;
+    s.updates_played = Math.round(stats.updates_played);
+    s.seconds_on_page = Math.round((Date.now() - T0) / 1000);
+    s.data_loaded = ready;
+    s.final_layout = layoutName(layoutTarget);
+    s.final_speed = RATES[rateIdx];
+    track('weightmap_session_summary', s, { transport: 'sendBeacon' });
+  }
+  window.addEventListener('pagehide', sendSummary);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') sendSummary(); });
+
+  // ---------- loading ----------
+  var loadStart = 0;
+  function fail(msg, plain, reason) {
+    $('loading').hidden = true;
+    $('error-text').textContent = plain ? msg : msg + ' Check your connection, then try again.';
+    $('error').hidden = false;
+    track('weightmap_load_failed', { reason: reason || msg });
+  }
+  function setProgress(f) {
+    var p = Math.max(0, Math.min(1, f));
+    $('load-fill').style.width = (p * 100).toFixed(1) + '%';
+    $('load-pct').textContent = Math.round(p * 100) + '%';
+  }
+  // The weights are float16, gzipped. Some servers label .gz files so that the browser unpacks them
+  // on the way in; the first two bytes tell which case this is.
+  function gunzipIfNeeded(bytes) {
+    if (bytes.length > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
+      return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    }
+    return Promise.resolve(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  }
+  var H2F = null;
+  function half2float(buf) {
+    if (!H2F) {
+      H2F = new Float32Array(65536);
+      for (var h = 0; h < 65536; h++) {
+        var e = (h >> 10) & 31, f = h & 1023, v;
+        if (e === 0) v = f * Math.pow(2, -24);
+        else if (e === 31) v = f ? NaN : Infinity;
+        else v = (1 + f / 1024) * Math.pow(2, e - 15);
+        H2F[h] = (h & 0x8000) ? -v : v;
+      }
+    }
+    var n = buf.byteLength >> 1, out = new Float32Array(n), i;
+    var le = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
+    if (le) { var u = new Uint16Array(buf, 0, n); for (i = 0; i < n; i++) out[i] = H2F[u[i]]; }
+    else { var dv = new DataView(buf); for (i = 0; i < n; i++) out[i] = H2F[dv.getUint16(i * 2, true)]; }
+    return out;
+  }
+  function load() {
+    $('error').hidden = true; $('loading').hidden = false; setProgress(0);
+    loadStart = Date.now();
+    if (typeof DecompressionStream === 'undefined' || typeof Blob === 'undefined' || !Blob.prototype.stream) {
+      fail('This browser can’t unpack the training data. Open the page in a current version of Chrome, Safari, Firefox or Edge.', true, 'no DecompressionStream');
+      return;
+    }
+    var what = MANIFEST_URL;
+    fetch(MANIFEST_URL).then(function (r) {
+      if (!r.ok) throw new Error('the server answered ' + r.status);
+      return r.json();
+    }).then(function (m) {
+      M = m;
+      if (!M.updates || !M.local_errors || M.updates.length < 2 || M.local_errors.length !== M.updates.length) throw new Error('the manifest has no snapshot list');
+      FRAMES = M.updates.length; LAST = FRAMES - 1;
+      what = DATA_URL;
+      return fetch(DATA_URL);
+    }).then(function (r) {
+      if (!r.ok) throw new Error('the server answered ' + r.status);
+      var gzBytes = (M.file && M.file.gzip && M.file.gzip.bytes) || FRAMES * N * 2;
+      var total = gzBytes / 0.95;   // download fills the bar to 95%; unpacking does the rest
+      if (!r.body || !r.body.getReader) return r.arrayBuffer().then(function (b) { return new Uint8Array(b); });
+      var reader = r.body.getReader(), chunks = [], got = 0;
+      function pump() {
+        return reader.read().then(function (res) {
+          if (res.done) {
+            var out = new Uint8Array(got), o = 0;
+            for (var i = 0; i < chunks.length; i++) { out.set(chunks[i], o); o += chunks[i].length; }
+            return out;
+          }
+          chunks.push(res.value); got += res.value.length; setProgress(got / total);
+          return pump();
+        });
+      }
+      return pump();
+    }).then(function (bytes) {
+      setProgress(0.95);
+      return gunzipIfNeeded(bytes);
+    }).then(function (buf) {
+      if (buf.byteLength !== FRAMES * N * 2) throw new Error('the unpacked file is ' + buf.byteLength + ' bytes, expected ' + (FRAMES * N * 2));
+      W = half2float(buf);
+      setProgress(1);
+      base = W.subarray(0, N);
+      var nm = (M.never_moving_weights && M.never_moving_weights.indices) || [];
+      for (var j = 0; j < nm.length; j++) if (nm[j] >= 0 && nm[j] < N) never[nm[j]] = 1;
+      start();
+      track('weightmap_loaded', { load_ms: Date.now() - loadStart, layout: layoutName(layoutTarget), speed: RATES[rateIdx] });
+    }).catch(function (err) {
+      var why = err && err.message ? err.message : 'network error';
+      fail('Could not load ' + what + ' (' + why + ').', false, what + ': ' + why);
+    });
+  }
+
+  function start() {
+    buildSpark(); buildTicks();
+    ready = true;
+    wrap.classList.remove('loading');
+    $('loading').hidden = true;
+    $('time').setAttribute('aria-valuemax', LAST);
+    $('spark').setAttribute('viewBox', '0 0 ' + LAST + ' 100');
+    pos = M.updates[LAST];
+    setFrame(LAST, true);
+    syncControls();
+    kick();
+  }
+
+  function buildSpark() {
+    var e = M.local_errors, d = '';
+    for (var i = 0; i < FRAMES; i++) d += (i ? 'L' : 'M') + i + ' ' + (100 - e[i] / LESSONS * 100).toFixed(2);
+    $('spark-line').setAttribute('d', d);
+    $('spark-area').setAttribute('d', d + 'L' + LAST + ' 100L0 100Z');
+  }
+  function buildTicks() {
+    var box = $('ticks'); box.textContent = '';
+    TICKS.forEach(function (t, k) {
+      var idx = M.updates.indexOf(t[0]); if (idx < 0) return;
+      var s = document.createElement('span');
+      s.className = 'tick' + (t[1] ? ' minor' : '') + (k === 0 ? ' first' : '') + (k === TICKS.length - 1 ? ' last' : '');
+      s.style.left = (idx / LAST * 100) + '%';
+      s.textContent = nf.format(t[0]);
+      box.appendChild(s);
+    });
+  }
+
+  // ---------- state ----------
+  function computeColors(f, quiet) {
+    var off = f * N, m = 0;
+    for (var i = 0; i < N; i++) {
+      var d = W[off + i] - base[i], a = d < 0 ? -d : d, idx;
+      if (a < CUTOFF) idx = 0;
+      else {
+        var t = Math.log(a / CUTOFF) * INV_LOG; if (t > 1) t = 1;
+        idx = (d > 0 ? 1 : 257) + Math.round(t * 255);
+      }
+      var old = ci[i];
+      if (idx !== old) {
+        if (!quiet) {
+          var dr = lutR[idx] - lutR[old], dg = lutG[idx] - lutG[old], db = lutB[idx] - lutB[old];
+          act[i] += ((dr < 0 ? -dr : dr) + (dg < 0 ? -dg : dg) + (db < 0 ? -db : db)) / 255;
+        }
+        ci[i] = idx;
+      }
+      if (act[i] > m) m = act[i];
+    }
+    maxAct = m;
+  }
+  function setFrame(f, quiet) {
+    f = Math.max(0, Math.min(LAST, f | 0));
+    if (f === frame) return;
+    frame = f;
+    if (quiet) { act.fill(0); }
+    computeColors(f, quiet);
+    var u = M.updates[f], wrong = M.local_errors[f], right = LESSONS - wrong;
+    var pct = right / LESSONS * 100;
+    var pctText = wrong === 0 ? '100%' : Math.min(99.9, pct).toFixed(1) + '%';
+    $('upd-n').textContent = nf.format(u);
+    $('acc-n').textContent = nf.format(right);
+    $('acc-pct').textContent = pctText;
+    $('acc-fill').style.width = pct.toFixed(2) + '%';
+    $('acc-bar').setAttribute('aria-valuenow', pct.toFixed(1));
+    $('acc-bar').setAttribute('aria-valuetext', pctText + ', ' + right + ' of 970 right');
+    $('playhead').style.left = (f / LAST * 100) + '%';
+    scrub.setAttribute('aria-valuenow', f);
+    scrub.setAttribute('aria-valuetext', 'Update ' + nf.format(u) + ' of 5,500');
+    updateTip();
+    kick();
+  }
+  // Playback position is kept in training updates, so the pace is the same across the whole run.
+  function frameAt(u) {
+    var U = M.updates, lo = 0, hi = LAST;
+    if (u <= U[0]) return 0;
+    if (u >= U[LAST]) return LAST;
+    while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (U[mid] <= u) lo = mid; else hi = mid - 1; }
+    return lo;
+  }
+  function seek(f) { f = Math.max(0, Math.min(LAST, Math.round(f))); pos = M.updates[f]; setFrame(f); }
+  // Steps are in training updates. Snapshots are saved every 5th update, so a step lands on the nearest saved snapshot in that direction (always at least one).
+  function step(d, input) {
+    if (!ready) return;
+    input = input || 'button';
+    endOtherStepRun(d, input);
+    var U = M.updates, from = U[frame], target = from + d, f = frame;
+    if (d > 0) { f = frame + 1; while (f < LAST && U[f] < target) f++; }
+    else if (d < 0) { f = frame - 1; while (f > 0 && U[f] > target) f--; }
+    seek(f);
+    noteStep(d, from, input);
+  }
+  function setPlaying(p, input) {
+    if (!ready || p === playing) return;
+    var restarted = false;
+    if (p && frame >= LAST) { pos = M.updates[0]; setFrame(0, true); restarted = true; }
+    playing = p;
+    if (p) {
+      stats.plays++; playFrom = upd();
+      track('weightmap_play', { from_update: playFrom, restarted: restarted, speed: RATES[rateIdx], layout: layoutName(layoutTarget), input: input || 'button' });
+    } else {
+      stats.pauses++;
+      track('weightmap_pause', { at_update: upd(), from_update: playFrom, speed: RATES[rateIdx], input: input || 'button' });
+    }
+    syncControls(); kick();
+  }
+  function setRate(i, show, input) {
+    i = Math.max(0, Math.min(RATES.length - 1, i));
+    var old = rateIdx;
+    rateIdx = i; save('weightmap.rate', String(i));
+    $('rate').value = String(i);
+    if (show) { toastText = RATE_LABELS[i]; toastUntil = performance.now() + 1100; kick(); }
+    if (i !== old) {
+      stats.speed_changes++;
+      track('weightmap_speed_change', { from_speed: RATES[old], to_speed: RATES[i], while_playing: playing, input: input || 'select' });
+    }
+  }
+  function setLayout(t, input) {
+    if (t !== layoutTarget) {
+      stats.layout_toggles++;
+      track('weightmap_layout_toggle', { to: layoutName(t), at_update: upd(), while_playing: playing, input: input || 'button' });
+    }
+    layoutTarget = t; save('weightmap.layout', t ? 'layers' : 'rect');
+    if (reduceMotion) morph = t;
+    syncControls(); kick();
+  }
+  function syncControls() {
+    $('play-label').textContent = playing ? 'Pause' : 'Play';
+    $('play-icon').setAttribute('d', playing ? 'M2 1h3v10H2zM7 1h3v10H7z' : 'M2 1l9 5-9 5z');
+    $('layout-rect').setAttribute('aria-pressed', layoutTarget === 0 ? 'true' : 'false');
+    $('layout-layers').setAttribute('aria-pressed', layoutTarget === 1 ? 'true' : 'false');
+    $('rate').value = String(rateIdx);
+  }
+
+  // ---------- drawing ----------
+  function resize() {
+    cssW = stage.clientWidth; cssH = stage.clientHeight;
+    dpr = Math.min(3, window.devicePixelRatio || 1);
+    var w = Math.max(1, Math.round(cssW * dpr)), h = Math.max(1, Math.round(cssH * dpr));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    kick();
+  }
+  function smooth(x) { return x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x); }
+
+  function draw(now) {
+    var s = cssW / REF_W; if (!(s > 0)) return;
+    var k = s * dpr;
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, REF_W, cssH / s + 1);
+    if (!ready) return;
+    var ax = L.ax, ay = L.ay, bx = L.bx, by = L.by, rA = L.dotA / 2, rB = L.dotB / 2;
+    var TAU = Math.PI * 2, i, e, x, y, r;
+    var lw = Math.max(1, 1 / k);
+    var mid = morph > 0 && morph < 1, span = 1 - STAGGER;
+    // dots
+    for (i = 0; i < N; i++) {
+      if (mid) { e = smooth((morph - STAGGER * (i / (N - 1))) / span); }
+      else e = morph;
+      x = ax[i] + (bx[i] - ax[i]) * e; y = ay[i] + (by[i] - ay[i]) * e; r = rA + (rB - rA) * e;
+      curX[i] = x; curY[i] = y;
+      ctx.fillStyle = lutCss[ci[i]];
+      ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+    }
+    // halos
+    if (maxAct > 0.003) {
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = lw;
+      for (i = 0; i < N; i++) {
+        var a = act[i]; if (a < 0.003) continue;
+        var o = a / 0.25; if (o > 1) o = 1;
+        if (mid) e = smooth((morph - STAGGER * (i / (N - 1))) / span); else e = morph;
+        r = rA + (rB - rA) * e;
+        ctx.globalAlpha = o * 0.85;
+        ctx.beginPath(); ctx.arc(curX[i], curY[i], r + lw / 2, 0, TAU); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+    // selected dot
+    var sel = pinned >= 0 ? pinned : hover;
+    if (sel >= 0) {
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, 1.5 / s);
+      ctx.beginPath(); ctx.arc(curX[sel], curY[sel], rA + Math.max(5, 4 / s), 0, TAU); ctx.stroke();
+    }
+    // layer labels
+    var la = smooth((morph - 0.55) / 0.45);
+    if (la > 0.01) {
+      var fs = Math.max(22, 11 / s);
+      ctx.font = '500 ' + fs + 'px "Space Grotesk", "Avenir Next", "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(200,206,216,' + (la * 0.9).toFixed(3) + ')';
+      ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+      ctx.fillText('First layer', B.ox, B.oy - Math.max(12, fs * 0.45));
+      ctx.textBaseline = 'top';
+      ctx.fillText('Output layer', L.outLabelX + 22, L.outTop + 2);
+    }
+    // rate readout
+    if (toastText && now < toastUntil) {
+      var ta = Math.min(1, (toastUntil - now) / 300);
+      var tf = Math.max(44, 18 / s);
+      ctx.font = '500 ' + tf + 'px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+      ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+      ctx.fillStyle = 'rgba(255,255,255,' + (ta * 0.92).toFixed(3) + ')';
+      ctx.fillText(toastText, REF_W - 40, Math.max(28, 8 / s));
+      ctx.textAlign = 'left';
+    }
+  }
+
+  function tick(now) {
+    var dt = Math.min(0.1, Math.max(0, (now - lastT) / 1000)); lastT = now;
+    if (ready) {
+      if (playing) {
+        var endU = M.updates[LAST], before = pos;
+        pos += dt * UPS * RATES[rateIdx];
+        if (pos >= endU) pos = endU;
+        stats.played_seconds += dt;
+        stats.updates_played += pos - before;
+        noteProgress(pos);
+        if (pos >= endU) {
+          playing = false; syncControls();
+          stats.reached_end = true;
+          track('weightmap_reached_end', { from_update: playFrom, speed: RATES[rateIdx], layout: layoutName(layoutTarget),
+                                           played_seconds: Math.round(stats.played_seconds * 10) / 10 });
+        }
+        setFrame(frameAt(pos));
+      }
+      if (morph !== layoutTarget) {
+        var dir = layoutTarget > morph ? 1 : -1;
+        morph += dir * dt / MORPH_S;
+        if ((dir > 0 && morph > layoutTarget) || (dir < 0 && morph < layoutTarget)) morph = layoutTarget;
+      }
+      if (maxAct > 0) {
+        var dk = Math.exp(-dt / HALO_TAU), m = 0;
+        for (var i = 0; i < N; i++) { var a = act[i] * dk; act[i] = a; if (a > m) m = a; }
+        if (m < 0.003) { act.fill(0); m = 0; }
+        maxAct = m;
+      }
+    }
+    draw(now);
+    if (morph !== layoutTarget && (pinned >= 0 || hover >= 0)) placeTip();
+    if (ready && (playing || morph !== layoutTarget || maxAct > 0 || now < toastUntil)) requestAnimationFrame(tick);
+    else running = false;
+  }
+  function kick() {
+    if (running) return;
+    running = true; lastT = performance.now();
+    requestAnimationFrame(tick);
+  }
+
+  // ---------- tooltip ----------
+  function describe(i) {
+    var pw = M.per_weight, layer = pw.layer[i], kind = pw.kind[i], to = pw.to[i], from = pw.from[i];
+    var mv = function (a) { return 'move ‘' + M.moves[a].name + '’'; };
+    if (layer === 0) {
+      if (kind === 1) return 'First layer: bias of hidden neuron ' + to;
+      var inp = M.inputs[from], nm = inp.group === 'current character' ? 'current character = ' + inp.name : inp.name;
+      return 'First layer: input ‘' + nm + '’ → hidden neuron ' + to;
+    }
+    if (kind === 1) return 'Output layer: bias of ' + mv(to);
+    return 'Output layer: hidden neuron ' + from + ' → ' + mv(to);
+  }
+  function fmt(v, sign) { var s = v.toFixed(4); return sign && v > 0 ? '+' + s : s.replace('-', '−'); }
+  var tipDot = -1;
+  function updateTip() {
+    var sel = pinned >= 0 ? pinned : hover;
+    if (!ready || sel < 0) { if (!tip.hidden) tip.hidden = true; tipDot = -1; return; }
+    var now = W[frame * N + sel], st = base[sel], d = now - st;
+    if (tipDot !== sel) { $('tip-conn').textContent = describe(sel); $('tip-note').hidden = !never[sel]; $('tip-start').textContent = fmt(st); }
+    $('tip-now').textContent = fmt(now);
+    $('tip-move').textContent = fmt(d, true) + (Math.abs(d) < CUTOFF ? ' (gray)' : d > 0 ? ' (up)' : ' (down)');
+    var isPinned = pinned >= 0;
+    tip.classList.toggle('pinned', isPinned);
+    $('tip-close').hidden = !isPinned;
+    $('tip-pin').textContent = isPinned ? 'Pinned. Press Esc or click the dot again to release.' : 'Click to pin';
+    tip.hidden = false;
+    drawTipSpark(sel);
+    if (tipDot !== sel) { tipDot = sel; }
+    placeTip();
+  }
+  function placeTip() {
+    var sel = pinned >= 0 ? pinned : hover; if (sel < 0 || tip.hidden) return;
+    var s = cssW / REF_W, x = curX[sel] * s, y = curY[sel] * s;
+    var tw = tip.offsetWidth, th = tip.offsetHeight;
+    var left = x + 14; if (left + tw > cssW) left = x - 14 - tw; if (left < 0) left = Math.max(0, Math.min(cssW - tw, x - tw / 2));
+    var top = y + 14;
+    if (top + th > cssH && y - 14 - th >= 0) top = y - 14 - th;
+    tip.style.left = Math.round(left) + 'px'; tip.style.top = Math.round(top) + 'px';
+  }
+  function drawTipSpark(sel) {
+    var c = $('tip-spark'), w = c.clientWidth, h = c.clientHeight; if (!w || !h) return;
+    var pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+    if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
+    var g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    var lo = Infinity, hi = -Infinity, i, v;
+    for (i = 0; i < FRAMES; i++) { v = W[i * N + sel]; if (v < lo) lo = v; if (v > hi) hi = v; }
+    if (hi - lo < 2 * CUTOFF) { var mid = (hi + lo) / 2; lo = mid - CUTOFF; hi = mid + CUTOFF; }
+    var Y = function (val) { return 3 + (h - 6) * (1 - (val - lo) / (hi - lo)); };
+    g.strokeStyle = 'rgba(141,150,165,0.6)'; g.lineWidth = 1; g.setLineDash([3, 3]);
+    g.beginPath(); g.moveTo(0, Y(base[sel])); g.lineTo(w, Y(base[sel])); g.stroke(); g.setLineDash([]);
+    g.strokeStyle = lutCss[ci[sel]] === lutCss[0] ? 'rgb(170,174,184)' : lutCss[ci[sel]]; g.lineWidth = 1.5;
+    g.beginPath();
+    for (i = 0; i < FRAMES; i++) { var px = i / LAST * w, py = Y(W[i * N + sel]); if (i) g.lineTo(px, py); else g.moveTo(px, py); }
+    g.stroke();
+    var hx = frame / LAST * w;
+    g.strokeStyle = '#fff'; g.lineWidth = 1; g.beginPath(); g.moveTo(hx, 0); g.lineTo(hx, h); g.stroke();
+  }
+  function hit(ev) {
+    if (!ready) return -1;
+    var r = canvas.getBoundingClientRect(), s = r.width / REF_W;
+    var mx = (ev.clientX - r.left) / s, my = (ev.clientY - r.top) / s;
+    var lim = Math.max(A.pitch * 0.75, 14 / s), best = -1, bd = lim * lim;
+    for (var i = 0; i < N; i++) { var dx = curX[i] - mx, dy = curY[i] - my, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; } }
+    return best;
+  }
+  canvas.addEventListener('pointermove', function (ev) {
+    if (ev.pointerType === 'touch') return;
+    var h = hit(ev); if (h === hover) return;
+    hover = h; if (pinned < 0) updateTip(); kick();
+  });
+  canvas.addEventListener('pointerleave', function () { if (hover < 0) return; hover = -1; if (pinned < 0) updateTip(); kick(); });
+  canvas.addEventListener('click', function (ev) {
+    var h = hit(ev);
+    pinned = (h < 0 || h === pinned) ? -1 : h;
+    if (pinned >= 0) {
+      stats.pins++;
+      track('weightmap_dot_pin', { weight: pinned, layer: M.per_weight.layer[pinned] === 0 ? 'first' : 'output',
+                                   kind: M.per_weight.kind[pinned] === 1 ? 'bias' : 'weight', at_update: upd() });
+    }
+    updateTip(); kick();
+  });
+  function unpin() { if (pinned < 0) return false; pinned = -1; updateTip(); kick(); return true; }
+  $('tip-close').addEventListener('click', unpin);
+
+  // ---------- help ----------
+  function setHelp(open, input) {
+    if (open && help.hidden) { stats.help_opens++; track('weightmap_help_open', { input: input || 'button' }); }
+    help.hidden = !open; $('help-btn').setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  $('help-btn').addEventListener('click', function () { setHelp(help.hidden, 'button'); });
+  $('help-close').addEventListener('click', function () { setHelp(false); });
+
+  // ---------- controls ----------
+  $('play').addEventListener('click', function () { setPlaying(!playing, 'button'); });
+  [['back-100', -100], ['back-10', -10], ['back-1', -1], ['fwd-1', 1], ['fwd-10', 10], ['fwd-100', 100]].forEach(function (b) {
+    $(b[0]).addEventListener('click', function () { step(b[1], 'button'); });
+  });
+  $('rate').addEventListener('change', function () { setRate(parseInt(this.value, 10) || 0, false, 'select'); });
+  $('layout-rect').addEventListener('click', function () { setLayout(0, 'button'); });
+  $('layout-layers').addEventListener('click', function () { setLayout(1, 'button'); });
+  $('retry').addEventListener('click', load);
+
+  // One drag on the timeline (press, move, release) is one scrub event.
+  var dragFrom = 0, dragT0 = 0, dragWasPlaying = false;
+  function scrubTo(ev) {
+    var r = scrub.getBoundingClientRect();
+    seek((ev.clientX - r.left) / r.width * LAST);
+  }
+  scrub.addEventListener('pointerdown', function (ev) {
+    if (!ready || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
+    flushSteps();
+    dragging = true; dragFrom = upd(); dragT0 = Date.now(); dragWasPlaying = playing;
+    try { scrub.setPointerCapture(ev.pointerId); } catch (e) {}
+    scrubTo(ev);
+  });
+  scrub.addEventListener('pointermove', function (ev) { if (dragging) scrubTo(ev); });
+  function endDrag() {
+    if (!dragging) return;
+    dragging = false;
+    stats.scrubs++;
+    track('weightmap_scrub', { from_update: dragFrom, to_update: upd(), drag_ms: Date.now() - dragT0, while_playing: dragWasPlaying });
+  }
+  scrub.addEventListener('pointerup', endDrag);
+  scrub.addEventListener('pointercancel', endDrag);
+  scrub.addEventListener('lostpointercapture', endDrag);
+
+  window.addEventListener('keydown', function (ev) {
+    var t = ev.target, tag = t && t.tagName;
+    if (tag === 'TEXTAREA' || (t && t.isContentEditable)) return;
+    if (tag === 'INPUT' && !/^(button|checkbox|radio|range|submit|reset)$/i.test(t.type || '')) return;
+    if (ev.ctrlKey || ev.metaKey) return;
+    var key = ev.key, handled = true;
+    if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      if (ev.altKey && !ev.shiftKey) return;
+      var n = ev.shiftKey ? (ev.altKey ? 1 : 10) : 100;
+      step(key === 'ArrowLeft' ? -n : n, 'key');
+    } else if (key === 'ArrowUp' || key === 'ArrowDown') {
+      if (ev.altKey) return;
+      setRate(rateIdx + (key === 'ArrowUp' ? 1 : -1), true, 'key');
+    } else if (key === ' ' || key === 'Spacebar' || ev.code === 'Space') {
+      if (!ev.repeat) setPlaying(!playing, 'key');
+    } else if (key === 'Enter') {
+      if (!ev.repeat && ready) setLayout(layoutTarget ? 0 : 1, 'key');
+    } else if (key === '?') {
+      if (!ev.repeat) setHelp(help.hidden, 'key');
+    } else if (key === 'Escape') {
+      if (!help.hidden) setHelp(false); else if (!unpin()) handled = false;
+    } else handled = false;
+    if (handled) { ev.preventDefault(); ev.stopPropagation(); }
+  }, true);
+  // Space and Enter are shortcuts here, so stop a focused button from also firing on key release.
+  window.addEventListener('keyup', function (ev) {
+    if (ev.ctrlKey || ev.metaKey) return;
+    if (ev.key === ' ' || ev.code === 'Space' || ev.key === 'Enter') {
+      var tag = ev.target && ev.target.tagName;
+      if (tag === 'BUTTON' || tag === 'SELECT' || ev.target === scrub) ev.preventDefault();
+    }
+  }, true);
+
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(stage);
+  window.addEventListener('resize', resize);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(kick).catch(function () {});
+  $('rate').value = String(rateIdx);
+  syncControls();
+  resize();
+  load();
+})();
+</script>
+</body>
+</html>
