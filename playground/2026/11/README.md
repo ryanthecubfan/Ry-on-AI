@@ -1,4 +1,4 @@
-# TinyLogic Weight Map, standalone (v0.4)
+# TinyLogic Weight Map (v1)
 
 A static version of the interactive TinyLogic weight map that runs from any folder on any static
 host. Here it is served by GitHub Pages at `ryanthecubfan.github.io/Ry-on-AI/playground/2026/11/`.
@@ -19,7 +19,7 @@ The page checks the first two bytes of the weights file, so it works whether the
 ## Publishing on GitHub Pages
 
 Pages serves this repo from the root of its main branch (`.nojekyll` at the root keeps Pages from
-running Jekyll). Set `PAGE_VERSION` and the `version` meta tag to `v1` when it goes public.
+running Jekyll). Bump `PAGE_VERSION` and the `version` meta tag together when the page changes.
 
 ## Analytics (PostHog, US cloud)
 
