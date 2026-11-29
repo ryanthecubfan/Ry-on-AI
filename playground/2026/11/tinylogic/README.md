@@ -1,7 +1,7 @@
 # TinyLogic Weight Map (v1)
 
 A static version of the interactive TinyLogic weight map that runs from any folder on any static
-host. Here it is served by GitHub Pages at `ryanthecubfan.github.io/Ry-on-AI/playground/2026/11/`.
+host. Here it is served by GitHub Pages at `ryanthecubfan.github.io/Ry-on-AI/playground/2026/11/tinylogic/`.
 Everything it loads uses relative paths, and nothing comes from claude.ai.
 
 ## Files
@@ -56,8 +56,8 @@ last update.
 
 ## Testing
 
-`/tools/test_standalone.js` (at the repo root) serves this folder from a local server under `/playground/2026/11/`, loads
+`/tools/test_standalone.js` (at the repo root) serves this folder from a local server under `/playground/2026/11/tinylogic/`, loads
 it in jsdom with PostHog's script swapped for a stub (nothing reaches PostHog), drives the controls
 and prints every event. Needs `npm install jsdom@25.0.1`, then
-`node test_standalone.js <folder holding playground/2026/11/>`. It checks logic, data loading and
+`node test_standalone.js <folder holding playground/2026/11/tinylogic/>`. It checks logic, data loading and
 events; it doesn't draw pixels, so look at the page in a real browser before publishing.

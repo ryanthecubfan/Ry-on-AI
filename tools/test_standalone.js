@@ -28,11 +28,11 @@ class Loader extends ResourceLoader {
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 srv.listen(0, '127.0.0.1', async () => {
-  const base = `http://127.0.0.1:${srv.address().port}/playground/2026/11/`;
+  const base = `http://127.0.0.1:${srv.address().port}/playground/2026/11/tinylogic/`;
   const vc = new VirtualConsole(); const logs = [];
   vc.on('jsdomError', e => logs.push('jsdomError: ' + e.message));
   ['log', 'info', 'warn', 'error'].forEach(k => vc.on(k, (...a) => logs.push(k + ': ' + a.join(' '))));
-  const html = fs.readFileSync(path.join(ROOT, 'playground/2026/11/index.html'), 'utf8');
+  const html = fs.readFileSync(path.join(ROOT, 'playground/2026/11/tinylogic/index.html'), 'utf8');
   const dom = new JSDOM(html, {
     url: base, runScripts: 'dangerously', resources: new Loader(), pretendToBeVisual: true, virtualConsole: vc,
     beforeParse(w) {
