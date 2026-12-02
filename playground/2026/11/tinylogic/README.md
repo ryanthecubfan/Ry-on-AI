@@ -1,12 +1,14 @@
 # TinyLogic Weight Map (v1)
 
 A static version of the interactive TinyLogic weight map that runs from any folder on any static
-host. Here it is served by GitHub Pages at `ryanthecubfan.github.io/Ry-on-AI/playground/2026/11/tinylogic/`.
+host. Here it is served by GitHub Pages at `ryanthecubfan.github.io/Ry-on-AI/playground/2026/11/tinylogic/weightmapdemo`
+(the file is `weightmapdemo.html`; Pages serves it without the extension or a trailing slash).
+`index.html` in this folder and `playground/2026/11/index.html` forward here and keep the query string.
 Everything it loads uses relative paths, and nothing comes from claude.ai.
 
 ## Files
 
-- `index.html`: the page. PostHog settings are in the marked block near the top.
+- `weightmapdemo.html`: the page. PostHog settings are in the marked block near the top.
 - `data/weightmap-weights-every5-f16.bin.gz`: 1,101 snapshots x 3,662 weights, float16, gzipped
   (6,795,192 bytes, sha256 390be377...e120; unpacks to 8,063,724 bytes, sha256 b1e79fdd...c940).
 - `data/weightmap-manifest-every5.json`: snapshot list, error curve, per-weight labels.
@@ -56,7 +58,7 @@ last update.
 
 ## Testing
 
-`/tools/test_standalone.js` (at the repo root) serves this folder from a local server under `/playground/2026/11/tinylogic/`, loads
+`/tools/test_standalone.js` (at the repo root) serves this folder from a local server, loads `weightmapdemo.html` as `/playground/2026/11/tinylogic/weightmapdemo`, loads
 it in jsdom with PostHog's script swapped for a stub (nothing reaches PostHog), drives the controls
 and prints every event. Needs `npm install jsdom@25.0.1`, then
 `node test_standalone.js <folder holding playground/2026/11/tinylogic/>`. It checks logic, data loading and
