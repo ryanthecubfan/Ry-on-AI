@@ -58,7 +58,7 @@ last update.
 
 ## Testing
 
-`/tools/test_standalone.js` (at the repo root) serves this folder from a local server, loads `weightmapdemo.html` as `/playground/2026/11/tinylogic/weightmapdemo`, loads
+`/tools/test_standalone.js` (at the repo root) serves this folder from a local server, opens `weightmapdemo.html` as `/playground/2026/11/tinylogic/weightmapdemo`, loads
 it in jsdom with PostHog's script swapped for a stub (nothing reaches PostHog), drives the controls
 and prints every event. Needs `npm install jsdom@25.0.1`, then
 `node test_standalone.js <folder holding playground/2026/11/tinylogic/>`. It checks logic, data loading and
